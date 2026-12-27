@@ -131,6 +131,12 @@ class DateTime(FormComponent):
             return None
 
         if isinstance(value, datetime):
+            if (
+                self.timezone
+                and value.tzinfo is not None
+                and value.utcoffset() is not None
+            ):
+                value = value.astimezone(pytz.timezone(self.timezone))
             return datetime.strftime(value, self.time_format)
         elif isinstance(value, str):
             return value

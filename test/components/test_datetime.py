@@ -168,11 +168,41 @@ class TestDateTimePostprocess:
         assert dt.postprocess(1500000000) == "2017-07-14 04:40:00"
 
     def test_postprocess_datetime_with_utc_timezone(self):
-        """datetime objects with timezone info are formatted as-is."""
+        """Timezone-aware datetime objects are converted to the configured timezone."""
         dt = gr.DateTime(type="datetime", timezone="US/Pacific")
         utc_dt = datetime(2020, 2, 1, 8, 10, 25, tzinfo=timezone.utc)
         result = dt.postprocess(utc_dt)
-        assert result == "2020-02-01 08:10:25"
+        assert result == "2020-02-01 00:10:25"
+
+    def test_postprocess_aware_datetime_matches_timestamp_and_roundtrips(self):
+        """Aware datetimes match Unix timestamps and preserve the instant on round-trip."""
+        dt = gr.DateTime(type="datetime", timezone="Asia/Shanghai")
+        instant = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+        formatted = dt.postprocess(instant)
+        assert formatted == "2026-12-22 20:00:00"
+        assert formatted == dt.postprocess(instant.timestamp())
+        roundtripped = cast(datetime, dt.preprocess(formatted))
+        assert roundtripped.astimezone(timezone.utc) == instant
+
+    def test_postprocess_aware_datetime_without_timezone(self):
+        """Without a configured timezone, aware datetimes are formatted as-is."""
+        dt = gr.DateTime(type="datetime", timezone=None)
+        utc_dt = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+        assert dt.postprocess(utc_dt) == "2026-12-22 12:00:00"
+
+    def test_postprocess_naive_datetime_with_timezone_unchanged(self):
+        """Naive datetimes are not shifted when a timezone is configured."""
+        dt = gr.DateTime(type="datetime", timezone="Asia/Shanghai")
+        naive_dt = datetime(2026, 12, 22, 12, 0, 0)
+        assert dt.postprocess(naive_dt) == "2026-12-22 12:00:00"
+
+    def test_postprocess_aware_datetime_handles_dst(self):
+        """Aware datetime conversion applies the correct DST offset for the instant."""
+        dt = gr.DateTime(type="datetime", timezone="US/Pacific")
+        winter_utc = datetime(2026, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
+        summer_utc = datetime(2026, 7, 15, 12, 0, 0, tzinfo=timezone.utc)
+        assert dt.postprocess(winter_utc) == "2026-01-15 04:00:00"
+        assert dt.postprocess(summer_utc) == "2026-07-15 05:00:00"
 
 
 class TestGetDatetimeFromStr:
